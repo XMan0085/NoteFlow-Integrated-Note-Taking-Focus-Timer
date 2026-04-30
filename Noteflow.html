@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>AERO-SYNC // Command Center</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg-dark: #030712;
+    --panel-bg: rgba(9, 14, 23, 0.7);
+    --panel-border: rgba(0, 243, 255, 0.15);
+    --accent: #00f3ff; 
+    --accent-glow: rgba(0, 243, 255, 0.4);
+    --danger: #ff2a5f; 
+    --green: #10b981;
+    --text-main: #f8fafc;
+    --text-muted: #64748b;
+    
+    --font-ui: 'Inter', sans-serif;
+    --font-mono: 'IBM Plex Mono', monospace;
+  }
+
+  body {
+    min-height: 100vh;
+    background-color: var(--bg-dark);
+    background-image: 
+      radial-gradient(circle at 50% 0%, #0f172a 0%, var(--bg-dark) 80%),
+      linear-gradient(rgba(0, 243, 255, 0.02) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0, 243, 255, 0.02) 1px, transparent 1px);
+    background-size: 100% 100%, 40px 40px, 40px 40px;
+    color: var(--text-main);
+    font-family: var(--font-ui);
+    display: flex;
+    flex-direction: column;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  /* NEON MARQUEE */
+  .neon-ticker-chassis {
+    background: rgba(0, 0, 0, 0.5);
+    border-bottom: 1px solid rgba(0, 243, 255, 0.2);
+    backdrop-filter: blur(10px);
+    z-index: 100;
+  }
+  .ticker-wrap {
+    color: var(--accent);
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-weight: 500;
+    padding: 8px 0;
+    display: flex;
+    white-space: nowrap;
+    overflow: hidden;
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+    text-shadow: 0 0 10px var(--accent-glow);
+  }
+  .ticker-content {
+    animation: ticker 40s linear infinite;
+    padding-left: 100%;
+  }
+  @keyframes ticker {
+    0% { transform: translateX(0); }
+    100% { transform: translateX(-100%); }
+  }
+
+  /* TOP FLIGHT BOARD: Sleek Glass Panel */
+  .airport-top-board {
+    margin: 24px 32px;
+    background: var(--panel-bg);
+    border: 1px solid var(--panel-border);
+    border-top: 2px solid var(--accent);
+    backdrop-filter: blur(20px);
+    border-radius: 12px;
+    box-shadow: 0 15px 35px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.05);
+    flex-shrink: 0;
+    padding: 24px 32px;
+    position: relative;
+    overflow: hidden;
+  }
+  /* Subtle light sweep */
+  .airport-top-board::before {
+    content: ''; position: absolute; top: 0; left: -100%; width: 50%; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    animation: sweep 4s linear infinite;
+  }
+  @keyframes sweep {
+    0% { left: -100%; }
+    100% { left: 200%; }
+  }
+
+  .board-header-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid rgba(255,255,255,0.05);
+    padding-bottom: 16px;
+    margin-bottom: 20px;
+  }
+  .board-title {
+    font-family: var(--font-ui);
+    color: #fff;
+    font-size: 1.25rem;
+    font-weight: 600;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+  }
+  .board-title-sub {
+    color: var(--accent);
+    font-weight: 400;
+    margin-left: 12px;
+    text-shadow: 0 0 10px var(--accent-glow);
+  }
+  .board-clock {
+    font-family: var(--font-mono);
+    font-size: 1.1rem;
+    color: #fff;
+    text-shadow: 0 0 10px rgba(255,255,255,0.4);
+  }
+
+  .board-labels {
+    display: flex;
+    font-family: var(--font-mono);
+    font-weight: 500;
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    margin-bottom: 12px;
+    padding: 0 16px;
+  }
+  .board-row {
+    display: flex;
+    align-items: center;
+    margin-bottom: 8px;
+    background: rgba(0,0,0,0.4);
+    padding: 12px 16px;
+    border-radius: 8px;
+    border: 1px solid rgba(255,255,255,0.03);
+    transition: 0.3s;
+  }
+  .board-row:hover {
+    background: rgba(0, 243, 255, 0.05);
+    border-color: rgba(0, 243, 255, 0.2);
+    box-shadow: 0 0 15px rgba(0, 243, 255, 0.05);
+  }
+  
+  .col-time { width: 12%; }
+  .col-dest { width: 35%; }
+  .col-flt { width: 15%; }
+  .col-gate { width: 10%; }
+  .col-stat { width: 28%; }
+
+  /* DIGITAL HUD CHARACTERS */
+  .digi-group { display: flex; gap: 2px; }
+  .digi-char {
+    display: inline-block;
+    width: 14px;
+    text-align: center;
+    color: var(--text-main);
+    font-family: var(--font-mono);
+    font-size: 1.1rem;
+    font-weight: 500;
+    text-transform: uppercase;
+  }
+  
+  /* Cyber Decoding Effect */
+  .digi-char.decoding {
+    color: var(--accent);
+    text-shadow: 0 0 10px var(--accent);
+    opacity: 0.8;
+  }
+
+  .digi-char.c-cyan { color: var(--accent); text-shadow: 0 0 8px var(--accent-glow); }
+  .digi-char.c-red { color: var(--danger); text-shadow: 0 0 8px rgba(255,42,95,0.5); }
+  .digi-char.c-green { color: var(--green); text-shadow: 0 0 8px rgba(16,185,129,0.5); }
+  .digi-char.c-dim { color: var(--text-muted); }
+
+  /* OVERALL DESK/WORKSPACE */
+  .workspace {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 320px 1fr 340px;
+    gap: 24px;
+    padding: 0 32px 32px 32px;
+  }
+
+  /* CYBER PANELS */
+  .cyber-panel {
+    background: var(--panel-bg);
+    border: 1px solid var(--panel-border);
+    backdrop-filter: blur(10px);
+    border-radius: 12px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .panel-header {
+    background: rgba(0,0,0,0.3);
+    padding: 18px 24px;
+    border-bottom: 1px solid var(--panel-border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .panel-title {
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+    color: var(--accent);
+    text-transform: uppercase;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .panel-title::before {
+    content: ''; display: block; width: 6px; height: 6px; background: var(--accent); 
+    box-shadow: 0 0 8px var(--accent); border-radius: 50%;
+  }
+
+  /* BUTTONS - Sleek */
+  .btn-hud {
+    background: transparent;
+    border: 1px solid var(--panel-border);
+    color: var(--text-main);
+    border-radius: 6px;
+    padding: 8px 16px;
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+  }
+  .btn-hud:hover {
+    background: rgba(0, 243, 255, 0.1);
+    border-color: var(--accent);
+    box-shadow: 0 0 15px rgba(0, 243, 255, 0.2);
+  }
+  .btn-hud-primary {
+    background: rgba(0, 243, 255, 0.15);
+    color: var(--accent);
+    border-color: var(--accent);
+    box-shadow: inset 0 0 10px rgba(0, 243, 255, 0.1);
+  }
+  .btn-hud-primary:hover {
+    background: var(--accent);
+    color: #000;
+    box-shadow: 0 0 20px var(--accent-glow);
+  }
+
+  /* LEFT: TRIPS */
+  .trip-tabs {
+    display: flex; gap: 8px; padding: 16px 24px;
+    border-bottom: 1px solid rgba(255,255,255,0.05);
+    flex-wrap: wrap;
+  }
+  .tab-btn {
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--text-muted);
+    border-radius: 20px;
+    padding: 6px 14px;
+    font-size: 0.65rem;
+    font-family: var(--font-mono);
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: 0.2s;
+  }
+  .tab-btn:hover { color: var(--text-main); }
+  .tab-btn.active {
+    background: rgba(0, 243, 255, 0.1);
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+
+  .trip-list { flex: 1; overflow-y: auto; padding: 16px 24px; }
+  .trip-list::-webkit-scrollbar { width: 4px; }
+  .trip-list::-webkit-scrollbar-thumb { background: rgba(0, 243, 255, 0.2); border-radius: 4px; }
+  
+  .trip-card {
+    background: rgba(0,0,0,0.3);
+    border: 1px solid rgba(255,255,255,0.05);
+    border-radius: 8px;
+    padding: 16px;
+    margin-bottom: 12px;
+    cursor: pointer;
+    position: relative;
+    border-left: 3px solid transparent;
+    transition: 0.2s;
+  }
+  .trip-card:hover { background: rgba(0, 243, 255, 0.05); border-color: rgba(0, 243, 255, 0.2); }
+  .trip-card.active { 
+    background: linear-gradient(90deg, rgba(0, 243, 255, 0.1) 0%, rgba(0,0,0,0.3) 100%);
+    border-color: var(--panel-border); 
+    border-left-color: var(--accent);
+    box-shadow: inset 0 0 20px rgba(0, 243, 255, 0.05);
+  }
+  .tc-title { font-size: 0.95rem; font-weight: 500; margin-bottom: 6px; color: #fff; width: 85%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tc-preview { font-size: 0.75rem; color: var(--text-muted); margin-bottom: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 85%; }
+  .tc-badge { 
+    font-family: var(--font-mono); font-size: 0.6rem; padding: 4px 8px; 
+    background: rgba(0, 243, 255, 0.1); border-radius: 4px; color: var(--accent); text-transform: uppercase; 
+  }
+
+  .tc-del { 
+    position: absolute; top: 16px; right: 16px; width: 24px; height: 24px; 
+    background: transparent; border: 1px solid var(--danger);
+    color: var(--danger); border-radius: 4px; 
+    display: none; align-items: center; justify-content: center; font-size: 12px; cursor: pointer;
+    transition: 0.2s;
+  }
+  .tc-del:hover { background: var(--danger); color: #fff; box-shadow: 0 0 10px rgba(255,42,95,0.5);}
+  .trip-card:hover .tc-del { display: flex; }
+
+  /* CENTER: EDITOR */
+  .editor-wrap {
+    display: flex; flex-direction: column; height: 100%;
+    background: rgba(0,0,0,0.2);
+  }
+
+  .editor-terminal-inner {
+    padding: 32px; display: flex; flex-direction: column; flex: 1;
+    position: relative;
+  }
+
+  .terminal-field {
+    background: transparent; border: none; outline: none;
+    font-family: var(--font-mono);
+    color: #fff;
+  }
+  .terminal-field::placeholder { color: rgba(255, 255, 255, 0.2); }
+
+  .editor-title { font-size: 1.6rem; font-weight: 500; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 16px; margin-bottom: 24px; text-transform: uppercase;}
+  
+  .terminal-meta-row { display: flex; gap: 24px; margin-bottom: 24px; }
+  .term-meta-label { color: var(--text-muted); font-size: 0.7rem; text-transform: uppercase; display: flex; align-items: center; gap: 8px;}
+  .editor-cat { background: rgba(0,0,0,0.5); border: 1px solid var(--panel-border); color: var(--accent); padding: 8px 14px; font-family: var(--font-mono); font-size: 0.75rem; outline: none; border-radius: 6px; cursor: pointer; transition: 0.2s;}
+  .editor-cat option { background: var(--bg-dark); }
+  .editor-cat:focus { box-shadow: 0 0 10px var(--accent-glow); }
+
+  .editor-body { flex: 1; display: flex; }
+  .editor-textarea { flex: 1; resize: none; font-size: 0.95rem; line-height: 1.7; font-family: var(--font-ui); color: var(--text-main); }
+
+  .editor-footer { padding-top: 20px; border-top: 1px solid rgba(255,255,255,0.05); display: flex; justify-content: space-between; font-size: 0.7rem; font-family: var(--font-mono); text-transform: uppercase;}
+  .editor-stats { color: var(--text-muted); }
+  #save-indicator { color: var(--accent); }
+
+  .empty-editor { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; color: var(--text-muted); text-align: center;}
+  .empty-icon { font-size: 3rem; margin-bottom: 24px; opacity: 0.5; }
+  .empty-text { font-family: var(--font-mono); font-size: 1rem; letter-spacing: 0.1em; line-height: 1.6; }
+  
+  /* RIGHT: CHRONOMETER */
+  .timer-section { padding: 32px; border-bottom: 1px solid rgba(255,255,255,0.05); }
+  
+  .digital-display-housing {
+    background: rgba(0,0,0,0.5);
+    border: 1px solid rgba(0, 243, 255, 0.2);
+    border-radius: 8px;
+    padding: 32px;
+    text-align: center;
+    box-shadow: inset 0 0 20px rgba(0,0,0,0.5);
+    margin-bottom: 24px;
+    position: relative;
+    overflow: hidden;
+  }
+  .digital-display-housing::after {
+    content:''; position: absolute; top:0; left:0; width:100%; height:100%;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0, 243, 255, 0.03) 2px, rgba(0, 243, 255, 0.03) 4px);
+    pointer-events: none;
+  }
+  .timer-time {
+    font-family: var(--font-mono);
+    font-size: 4.5rem;
+    font-weight: 300;
+    color: #fff;
+    line-height: 1;
+    letter-spacing: 0.02em;
+    text-shadow: 0 0 20px rgba(255,255,255,0.3);
+    margin-bottom: 16px;
+    transition: 0.3s;
+  }
+  .timer-time.running {
+    color: var(--accent);
+    text-shadow: 0 0 25px var(--accent-glow);
+  }
+  .timer-mode-text {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--accent);
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+  }
+
+  .timer-btns { display: flex; gap: 16px; margin-bottom: 32px; }
+  .btn-t { flex: 1; }
+
+  .mode-select { display: flex; flex-direction: column; gap: 8px; }
+  .m-btn {
+    background: transparent;
+    border: 1px solid rgba(255,255,255,0.05);
+    padding: 14px 20px;
+    border-radius: 8px;
+    color: var(--text-muted);
+    text-align: left;
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+    display: flex; align-items: center; gap: 12px;
+    transition: 0.2s;
+  }
+  .m-btn:hover { background: rgba(255,255,255,0.02); }
+  .m-btn::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: transparent; border: 1px solid var(--text-muted); transition: 0.2s; }
+  
+  .m-btn.active { color: #fff; background: rgba(0, 243, 255, 0.05); border-color: var(--panel-border); }
+  .m-btn.active::before { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 10px var(--accent); }
+
+  .status-footer { padding: 24px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .sf-card { 
+    background: rgba(0,0,0,0.2); padding: 20px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.05);
+    text-align: center;
+  }
+  .sf-val { font-family: var(--font-mono); font-size: 1.8rem; color: #fff; margin-bottom: 8px; font-weight: 300;}
+  .sf-lbl { font-family: var(--font-ui); font-size: 0.65rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.1em; font-weight: 500;}
+
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+  <!-- NEON TICKER -->
+  <div class="neon-ticker-chassis">
+    <div class="ticker-wrap">
+      <span class="ticker-content" id="ticker-text">
+        [ SYS // CONNECTED ] KINGSFORD SMITH INTERNATIONAL AIRPORT ••• SECURITY WAIT TIME: 12 MINS ••• BAGGAGE MONITORING ACTIVE ••• FIRST CLASS LOUNGE: ONLINE ••• [ // END ]
+      </span>
+    </div>
+  </div>
+
+  <!-- TOP FLIGHT BOARD -->
+  <div class="airport-top-board">
+    <div class="board-header-row">
+      <div class="board-title">DEPARTURES <span class="board-title-sub">// REAL-TIME SYNC</span></div>
+      <div class="board-clock" id="sys-clock">00:00:00</div>
+    </div>
+    <div class="board-labels">
+      <div class="col-time">SCHEDULED</div>
+      <div class="col-dest">DESTINATION</div>
+      <div class="col-flt">FLIGHT</div>
+      <div class="col-gate">GATE</div>
+      <div class="col-stat">STATUS</div>
+    </div>
+    <div id="flight-rows"></div>
+  </div>
+  
+  <div class="workspace">
+    
+    <!-- LEFT: ITINERARIES -->
+    <aside class="cyber-panel">
+      <div class="panel-header">
+        <span class="panel-title">MANIFEST</span>
+        <button class="btn-hud btn-hud-primary" onclick="createTrip()">+ NEW REC</button>
+      </div>
+      <div class="trip-tabs" id="trip-tabs"></div>
+      <div class="trip-list" id="trip-list"></div>
+    </aside>
+
+    <!-- CENTER: EDITOR -->
+    <main class="cyber-panel">
+      <div class="panel-header">
+        <span class="panel-title">ACTIVE RECORD</span>
+      </div>
+      
+      <div class="editor-terminal-inner">
+        <div id="no-trip-msg" class="empty-editor">
+          <div class="empty-icon">⌘</div>
+          <div class="empty-text">AWAITING INPUT<br>SELECT OR CREATE RECORD</div>
+        </div>
+        
+        <div id="editor-wrap" class="hidden editor-wrap">
+          <input type="text" id="note-title" class="terminal-field editor-title" placeholder="TRIP IDENTIFIER" oninput="onTitleChange(this.value)">
+          
+          <div class="terminal-meta-row">
+            <span class="term-meta-label">DATA CLASS:</span>
+            <select id="note-cat" class="terminal-field editor-cat" onchange="onCatChange(this.value)">
+              <option value="Flights">FLIGHTS</option>
+              <option value="Hotels">HOTELS</option>
+              <option value="Packing">PACKING</option>
+              <option value="Transit">TRANSIT</option>
+              <option value="Ideas">IDEAS</option>
+            </select>
+          </div>
+          
+          <div class="editor-body">
+            <textarea id="note-content" class="terminal-field editor-textarea" placeholder="> Enter log details..." oninput="onContentChange(this.value)"></textarea>
+          </div>
+          <div class="editor-footer">
+            <div class="editor-stats">
+              WORDS: <span id="word-count">0</span> | BYTES: <span id="char-count">0</span>
+            </div>
+            <div id="save-indicator">SYS SYNC REQ...</div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- RIGHT: CHRONOMETER -->
+    <aside class="cyber-panel">
+      <div class="panel-header">
+        <span class="panel-title">CHRONOMETER</span>
+      </div>
+      <div class="timer-section">
+        <div class="digital-display-housing">
+          <div class="timer-time" id="timer-display">45:00</div>
+          <div class="timer-mode-text" id="timer-mode-text">LOUNGE STAY</div>
+        </div>
+        
+        <div class="timer-btns">
+          <button class="btn-hud btn-hud-primary btn-t" id="btn-start" onclick="toggleTimer()">INITIATE</button>
+          <button class="btn-hud btn-t" onclick="resetTimer()">RESET</button>
+        </div>
+        
+        <div class="mode-select">
+          <button class="m-btn active" id="mode-long" onclick="setMode('long')">LOUNGE PERIOD (45M)</button>
+          <button class="m-btn" id="mode-pomodoro" onclick="setMode('pomodoro')">BOARDING WAIT (25M)</button>
+          <button class="m-btn" id="mode-short" onclick="setMode('short')">GATE TRANSIT (5M)</button>
+        </div>
+      </div>
+      
+      <div class="status-footer">
+        <div class="sf-card">
+          <div class="sf-val" id="stat-run">000</div>
+          <div class="sf-lbl">CYCLES</div>
+        </div>
+        <div class="sf-card">
+          <div class="sf-val" id="stat-trips">000</div>
+          <div class="sf-lbl">RECORDS</div>
+        </div>
+      </div>
+    </aside>
+
+  </div>
+
+<script>
+/* --- CLOCK --- */
+setInterval(()=> {
+  const d = new Date();
+  document.getElementById('sys-clock').textContent = d.toTimeString().split(' ')[0];
+}, 1000);
+
+/* --- DIGITAL HUD ANIMATION LOGIC --- */
+function buildDigiChars(container, str, colorCls) {
+  str = str.toUpperCase();
+  const chars = Array.from(container.children);
+  const targetChars = str.split('');
+  
+  while(chars.length < targetChars.length) {
+    const el = document.createElement('span');
+    container.appendChild(el);
+    chars.push(el);
+  }
+  while(chars.length > targetChars.length) {
+    const el = chars.pop();
+    container.removeChild(el);
+  }
+
+  const alpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%&*+/?";
+  chars.forEach((c, i) => {
+    const t = targetChars[i] || ' ';
+    if (c.dataset.t === t && c.className.includes(colorCls)) {
+        if(c.className === 'digi-char ' + colorCls) return;
+    }
+    
+    c.dataset.t = t;
+    c.className = 'digi-char decoding ' + colorCls;
+    
+    if(t === ' ') { c.innerHTML = '&nbsp;'; c.className='digi-char'; return; }
+    
+    let ticks = 0;
+    // Fast futuristic decode
+    let maxT = 6 + Math.floor(Math.random()*15);
+    clearInterval(c.intV);
+    
+    c.intV = setInterval(() => {
+      ticks++;
+      if(ticks >= maxT) {
+        clearInterval(c.intV);
+        c.className = 'digi-char ' + colorCls;
+        c.innerHTML = t;
+      } else {
+        c.innerHTML = alpha.charAt(Math.floor(Math.random() * alpha.length));
+      }
+    }, 40);
+  });
+}
+
+/* --- MOCK FLIGHT DATA --- */
+const CITIES = ["MELBOURNE", "BRISBANE", "PERTH", "AUCKLAND", "BALI DPS", "SINGAPORE", "TOKYO NRT", "LOS ANGELES", "LONDON LHR", "DUBAI DXB"];
+
+let upcomingFlights = [];
+const MAX_BOARD_ROWS = 3;
+
+function generateRandomFlight(baseTime) {
+  let t = new Date(baseTime.getTime() + (Math.random() * 30000) + 15000);
+  let hh = String(t.getHours()).padStart(2,'0');
+  let mm = String(t.getMinutes()).padStart(2,'0');
+  return {
+    id: 'f-'+Math.random().toString(36).substr(2,9),
+    timeObj: t,
+    time: `${hh}:${mm}`,
+    dest: CITIES[Math.floor(Math.random()*CITIES.length)].padEnd(12, ' ').slice(0,12),
+    flt: (String.fromCharCode(65+Math.random()*26)+String.fromCharCode(65+Math.random()*26)+Math.floor(100+Math.random()*899)).padEnd(6,' '),
+    gate: String(Math.floor(1+Math.random()*80)).padStart(2,'0'),
+    stat: "ON TIME ".padEnd(8, ' '),
+    alert: false
+  };
+}
+
+function initFlights() {
+  let now = new Date();
+  let base = new Date(now.getTime() - 10000);
+  for(let i=0; i<10; i++) {
+    upcomingFlights.push(generateRandomFlight(base));
+    base = upcomingFlights[upcomingFlights.length-1].timeObj;
+  }
+}
+
+function updateBoard() {
+  if (upcomingFlights.length === 0) initFlights();
+  
+  let now = new Date();
+  
+  upcomingFlights.forEach(f => {
+    let diffSecs = (f.timeObj.getTime() - now.getTime()) / 1000;
+    if (diffSecs < -10) {
+      f.stat = "DEPARTED".padEnd(8, ' ');
+      f.alert = false;
+    } else if (diffSecs < 0) {
+      f.stat = "GATE CLS".padEnd(8, ' ');
+      f.alert = true;
+    } else if (diffSecs < 10) {
+      f.stat = "BOARDING".padEnd(8, ' ');
+      f.alert = false;
+    } else if (diffSecs < 20) {
+      f.stat = "GATE OPN".padEnd(8, ' ');
+      f.alert = false;
+    } else {
+      if (f.stat.trim() !== "DELAYED" && Math.random() < 0.02) {
+        f.stat = "DELAYED ".padEnd(8, ' ');
+        f.alert = true;
+      }
+    }
+  });
+
+  if (upcomingFlights.length > 0) {
+    let diffSecs = (upcomingFlights[0].timeObj.getTime() - now.getTime()) / 1000;
+    if (diffSecs < -20) {
+      upcomingFlights.shift();
+      let lastTime = upcomingFlights[upcomingFlights.length-1].timeObj;
+      upcomingFlights.push(generateRandomFlight(lastTime));
+    }
+  }
+
+  let boardFlights = upcomingFlights.slice(0, MAX_BOARD_ROWS);
+  const list = document.getElementById('flight-rows');
+  let rows = list.querySelectorAll('.board-row');
+  
+  if (rows.length === 0) {
+    boardFlights.forEach((f, index) => {
+      let r = document.createElement('div');
+      r.className = 'board-row';
+      r.innerHTML = `
+        <div class="col-time digi-group"></div>
+        <div class="col-dest digi-group"></div>
+        <div class="col-flt digi-group"></div>
+        <div class="col-gate digi-group"></div>
+        <div class="col-stat digi-group"></div>
+      `;
+      list.appendChild(r);
+    });
+    rows = list.querySelectorAll('.board-row');
+  }
+
+  boardFlights.forEach((f, index) => {
+    if (index < rows.length) {
+      let r = rows[index];
+      let col = f.alert ? 'c-red' : (f.stat.trim()==='DEPARTED' ? 'c-dim' : 'c-cyan');
+      buildDigiChars(r.querySelector('.col-time'), f.time, 'c-cyan');
+      buildDigiChars(r.querySelector('.col-dest'), f.dest, '');
+      buildDigiChars(r.querySelector('.col-flt'), f.flt, '');
+      buildDigiChars(r.querySelector('.col-gate'), f.gate, 'c-cyan');
+      buildDigiChars(r.querySelector('.col-stat'), f.stat, col);
+    }
+  });
+}
+setInterval(updateBoard, 2000);
+
+/* --- ITINERARY APP STATE --- */
+const Cats = ['All', 'Flights', 'Hotels', 'Packing', 'Transit', 'Ideas'];
+let state = { trips: [], cycles: 0 };
+let activeTrip = null;
+let filterCat = 'All';
+let sTimer = null;
+
+function renderTabs() {
+  document.getElementById('trip-tabs').innerHTML = Cats.map(c => 
+    `<button class="tab-btn ${c===filterCat?'active':''}" onclick="setFilt('${c}')">${c}</button>`
+  ).join('');
+}
+function setFilt(c) { filterCat = c; renderTabs(); renderTrips(); }
+
+function init() {
+  try { let d = localStorage.getItem('AEROSYNC_DATA'); if(d) state = JSON.parse(d); } catch(e){}
+  if(!state.trips.length) {
+    state.trips.push({id: 'init1', title: 'SYD_LAX_ITIN', category: 'Flights', content: 'FLIGHT_IDENT: QF11\nGATE: 52\nDEP: 10:15 AM\n\n>> Verify lounge manifest.', updated: Date.now()});
+    saveData();
+  }
+  renderTabs(); renderTrips(); updateBoard(); setMode('long');
+  document.getElementById('stat-run').textContent = String(state.cycles).padStart(3,'0');
+}
+
+function saveData() { localStorage.setItem('AEROSYNC_DATA', JSON.stringify(state)); }
+
+function createTrip() {
+  let tp = {id: Math.random().toString(36).slice(2), title: 'NEW_RECORD', content: '> ', category: 'Ideas', updated: Date.now()};
+  state.trips.unshift(tp);
+  saveData(); selectTrip(tp.id); renderTrips();
+}
+
+function selectTrip(id) {
+  activeTrip = id;
+  let t = state.trips.find(x=>x.id===id);
+  if(!t) return;
+  document.getElementById('note-title').value = t.title;
+  document.getElementById('note-content').value = t.content;
+  document.getElementById('note-cat').value = t.category;
+  
+  document.getElementById('no-trip-msg').classList.add('hidden');
+  document.getElementById('editor-wrap').classList.remove('hidden');
+  updStats(t.content);
+  renderTrips();
+}
+
+function delTrip(id, ev) {
+  ev.stopPropagation();
+  state.trips = state.trips.filter(x=>x.id !== id);
+  saveData();
+  if(activeTrip === id) {
+    activeTrip = null;
+    document.getElementById('no-trip-msg').classList.remove('hidden');
+    document.getElementById('editor-wrap').classList.add('hidden');
+  }
+  renderTrips();
+}
+
+function tSave(fn) {
+  clearTimeout(sTimer);
+  const ind = document.getElementById('save-indicator');
+  ind.textContent = 'SYNCING...'; 
+  sTimer = setTimeout(() => {
+    fn(); saveData(); renderTrips();
+    ind.textContent = 'SYS OK';
+  }, 500);
+}
+
+function onTitleChange(v) { tSave(()=>{ let t=state.trips.find(x=>x.id===activeTrip); if(t){ t.title=v; t.updated=Date.now(); }}); }
+function onContentChange(v) { updStats(v); tSave(()=>{ let t=state.trips.find(x=>x.id===activeTrip); if(t){ t.content=v; t.updated=Date.now(); }}); }
+function onCatChange(v) { let t=state.trips.find(x=>x.id===activeTrip); if(t){ t.category=v; t.updated=Date.now(); saveData(); renderTrips(); } }
+
+function updStats(v) {
+  document.getElementById('word-count').textContent = (v.trim()?v.trim().split(/\s+/).length:0);
+  document.getElementById('char-count').textContent = v.length;
+}
+
+function renderTrips() {
+  const ls = document.getElementById('trip-list');
+  const flt = state.trips.filter(x => filterCat==='All' || x.category===filterCat).sort((a,b)=>b.updated-a.updated);
+  if(flt.length===0) { ls.innerHTML = '<div style="color:var(--text-muted); text-align:center; padding: 20px; font-family:var(--font-mono); font-size:0.8rem;">NO RECORDS</div>'; }
+  else {
+    ls.innerHTML = flt.map(t => `
+      <div class="trip-card ${t.id===activeTrip?'active':''}" onclick="selectTrip('${t.id}')">
+        <button class="tc-del" onclick="delTrip('${t.id}',event)">✕</button>
+        <div class="tc-title">${t.title || 'UNNAMED'}</div>
+        <div class="tc-preview">${t.content.substring(0,30) || '...'}</div>
+        <span class="tc-badge">${t.category}</span>
+      </div>
+    `).join('');
+  }
+  document.getElementById('stat-trips').textContent = String(state.trips.length).padStart(3,'0');
+}
+
+/* --- TIMER LOGIC --- */
+const tModes = { pomodoro: { m: 25, lbl: 'BOARDING WAIT' }, short: { m: 5, lbl: 'GATE TRANSIT' }, long: { m: 45, lbl: 'LOUNGE STAY' } };
+let currMode = 'long';
+let remSec = 45 * 60;
+let running = false;
+let intT = null;
+
+function setMode(m) {
+  currMode = m;
+  remSec = tModes[m].m * 60;
+  stopTimer();
+  document.querySelectorAll('.m-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('mode-'+m).classList.add('active');
+  document.getElementById('timer-mode-text').textContent = tModes[m].lbl;
+  renderTime();
+}
+
+function formatT(s) {
+  return String(Math.floor(s/60)).padStart(2,'0') + ':' + String(s%60).padStart(2,'0');
+}
+
+function renderTime() {
+  const d = document.getElementById('timer-display');
+  d.textContent = formatT(remSec);
+}
+
+function toggleTimer() { running ? stopTimer() : startTimer(); }
+function startTimer() {
+  running = true;
+  document.getElementById('btn-start').textContent = 'SUSPEND';
+  document.getElementById('timer-display').classList.add('running');
+  renderTime();
+  intT = setInterval(() => {
+    remSec--; renderTime();
+    if(remSec <= 0) {
+      stopTimer();
+      state.cycles++;
+      saveData();
+      document.getElementById('stat-run').textContent = String(state.cycles).padStart(3,'0');
+    }
+  }, 1000);
+}
+function stopTimer() {
+  running = false;
+  clearInterval(intT);
+  document.getElementById('btn-start').textContent = 'INITIATE';
+  document.getElementById('timer-display').classList.remove('running');
+  renderTime();
+}
+function resetTimer() { stopTimer(); remSec = tModes[currMode].m * 60; renderTime(); }
+
+window.onload = init;
+</script>
+</body>
+</html>
