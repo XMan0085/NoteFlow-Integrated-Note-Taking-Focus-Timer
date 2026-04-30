@@ -72,7 +72,3 @@ All manifest records and statistics are saved to **localStorage** under the key 
 > _Cyber-airport terminal aesthetic with dark backgrounds, cyan neon accents, and glassmorphism panels. Features dynamic elements like decoding characters and sweeping light effects._
 
 ---
-
-## License
-
-MIT — free to use, modify, and distribute.
