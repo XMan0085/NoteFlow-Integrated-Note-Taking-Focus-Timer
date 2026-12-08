@@ -262,6 +262,25 @@
     border-bottom: 1px solid rgba(255,255,255,0.05);
     flex-wrap: wrap;
   }
+  .trip-tools {
+    display: flex;
+    gap: 8px;
+    padding: 12px 24px 0;
+  }
+  .search-input {
+    flex: 1;
+    min-width: 0;
+    background: rgba(0,0,0,0.35);
+    border: 1px solid rgba(255,255,255,0.08);
+    color: var(--text-main);
+    border-radius: 6px;
+    padding: 9px 10px;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    outline: none;
+  }
+  .search-input:focus { border-color: var(--accent); box-shadow: 0 0 10px rgba(0,243,255,0.12); }
+  .icon-btn { width: 36px; height: 36px; padding: 0; }
   .tab-btn {
     background: transparent;
     border: 1px solid transparent;
@@ -433,6 +452,50 @@
   .sf-lbl { font-family: var(--font-ui); font-size: 0.65rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.1em; font-weight: 500;}
 
   .hidden { display: none !important; }
+  .toast {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    z-index: 200;
+    max-width: 320px;
+    background: #101827;
+    border: 1px solid var(--accent);
+    border-radius: 8px;
+    padding: 12px 16px;
+    color: var(--text-main);
+    box-shadow: 0 12px 30px rgba(0,0,0,0.45);
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    transform: translateY(20px);
+    opacity: 0;
+    pointer-events: none;
+    transition: 0.25s;
+  }
+  .toast.show { transform: translateY(0); opacity: 1; }
+
+  @media (max-width: 1100px) {
+    .workspace { grid-template-columns: 280px 1fr; }
+    .workspace > .cyber-panel:last-child { grid-column: 1 / -1; }
+    .timer-section { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .digital-display-housing { margin-bottom: 0; }
+  }
+  @media (max-width: 760px) {
+    .airport-top-board { margin: 12px; padding: 16px; }
+    .board-labels { display: none; }
+    .board-row { font-size: 0.8rem; }
+    .col-time { width: 18%; }
+    .col-dest { width: 35%; }
+    .col-flt { width: 17%; }
+    .col-gate { width: 10%; }
+    .col-stat { width: 20%; }
+    .workspace { grid-template-columns: 1fr; padding: 0 12px 24px; gap: 12px; }
+    .workspace > .cyber-panel:last-child { grid-column: auto; }
+    .trip-list { max-height: 280px; }
+    .editor-terminal-inner { min-height: 420px; }
+    .timer-section { display: block; }
+    .digital-display-housing { margin-bottom: 24px; }
+    .timer-time { font-size: 3.5rem; }
+  }
 </style>
 </head>
 <body>
@@ -471,6 +534,12 @@
         <button class="btn-hud btn-hud-primary" onclick="createTrip()">+ NEW REC</button>
       </div>
       <div class="trip-tabs" id="trip-tabs"></div>
+      <div class="trip-tools">
+        <input id="trip-search" class="search-input" type="search" placeholder="Search records..." aria-label="Search records" oninput="setSearch(this.value)">
+        <button class="btn-hud icon-btn" type="button" onclick="exportData()" title="Export data" aria-label="Export data">↓</button>
+        <button class="btn-hud icon-btn" type="button" onclick="document.getElementById('import-file').click()" title="Import data" aria-label="Import data">↑</button>
+        <input id="import-file" class="hidden" type="file" accept="application/json,.json" onchange="importData(this)">
+      </div>
       <div class="trip-list" id="trip-list"></div>
     </aside>
 
@@ -549,8 +618,9 @@
     </aside>
 
   </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-<script>
+  <script>
 /* --- CLOCK --- */
 setInterval(()=> {
   const d = new Date();
@@ -709,7 +779,9 @@ const Cats = ['All', 'Flights', 'Hotels', 'Packing', 'Transit', 'Ideas'];
 let state = { trips: [], cycles: 0 };
 let activeTrip = null;
 let filterCat = 'All';
+let searchQuery = '';
 let sTimer = null;
+let toastTimer = null;
 
 function renderTabs() {
   document.getElementById('trip-tabs').innerHTML = Cats.map(c => 
@@ -719,7 +791,18 @@ function renderTabs() {
 function setFilt(c) { filterCat = c; renderTabs(); renderTrips(); }
 
 function init() {
-  try { let d = localStorage.getItem('AEROSYNC_DATA'); if(d) state = JSON.parse(d); } catch(e){}
+  try {
+    const d = localStorage.getItem('AEROSYNC_DATA');
+    if (d) {
+      const parsed = JSON.parse(d);
+      if (parsed && Array.isArray(parsed.trips)) {
+        state = { trips: parsed.trips, cycles: Number.isFinite(parsed.cycles) ? parsed.cycles : 0 };
+      }
+    }
+  } catch (e) {
+    showToast('Saved data could not be read');
+  }
+  if (!Array.isArray(state.trips)) state.trips = [];
   if(!state.trips.length) {
     state.trips.push({id: 'init1', title: 'SYD_LAX_ITIN', category: 'Flights', content: 'FLIGHT_IDENT: QF11\nGATE: 52\nDEP: 10:15 AM\n\n>> Verify lounge manifest.', updated: Date.now()});
     saveData();
@@ -728,10 +811,73 @@ function init() {
   document.getElementById('stat-run').textContent = String(state.cycles).padStart(3,'0');
 }
 
-function saveData() { localStorage.setItem('AEROSYNC_DATA', JSON.stringify(state)); }
+function saveData() {
+  try {
+    localStorage.setItem('AEROSYNC_DATA', JSON.stringify(state));
+    return true;
+  } catch (e) {
+    showToast('Local storage is unavailable');
+    return false;
+  }
+}
+
+function showToast(message) {
+  const toast = document.getElementById('toast');
+  toast.textContent = message;
+  toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
+}
+
+function setSearch(query) {
+  searchQuery = query.trim().toLowerCase();
+  renderTrips();
+}
+
+function exportData() {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'aerosync-backup-' + new Date().toISOString().slice(0,10) + '.json';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+  showToast('Backup exported');
+}
+
+function importData(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const imported = JSON.parse(reader.result);
+      if (!imported || !Array.isArray(imported.trips)) throw new Error('Invalid backup');
+      state = {
+        trips: imported.trips.filter(t => t && typeof t === 'object'),
+        cycles: Number.isFinite(imported.cycles) ? imported.cycles : 0
+      };
+      activeTrip = null;
+      saveData();
+      document.getElementById('no-trip-msg').classList.remove('hidden');
+      document.getElementById('editor-wrap').classList.add('hidden');
+      renderTrips();
+      document.getElementById('stat-run').textContent = String(state.cycles).padStart(3,'0');
+      showToast('Backup imported');
+    } catch (e) {
+      showToast('Import failed: invalid backup');
+    } finally {
+      input.value = '';
+    }
+  };
+  reader.readAsText(file);
+}
 
 function createTrip() {
-  let tp = {id: Math.random().toString(36).slice(2), title: 'NEW_RECORD', content: '> ', category: 'Ideas', updated: Date.now()};
+  const id = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'rec-' + Date.now().toString(36);
+  const tp = {id, title: 'NEW_RECORD', content: '> ', category: 'Ideas', updated: Date.now()};
   state.trips.unshift(tp);
   saveData(); selectTrip(tp.id); renderTrips();
 }
@@ -752,6 +898,8 @@ function selectTrip(id) {
 
 function delTrip(id, ev) {
   ev.stopPropagation();
+  const trip = state.trips.find(x => x.id === id);
+  if (!trip || !confirm('Delete "' + (trip.title || 'this record') + '"?')) return;
   state.trips = state.trips.filter(x=>x.id !== id);
   saveData();
   if(activeTrip === id) {
@@ -767,8 +915,10 @@ function tSave(fn) {
   const ind = document.getElementById('save-indicator');
   ind.textContent = 'SYNCING...'; 
   sTimer = setTimeout(() => {
-    fn(); saveData(); renderTrips();
-    ind.textContent = 'SYS OK';
+    fn();
+    const saved = saveData();
+    renderTrips();
+    ind.textContent = saved ? 'SYS OK' : 'SAVE FAILED';
   }, 500);
 }
 
@@ -783,17 +933,46 @@ function updStats(v) {
 
 function renderTrips() {
   const ls = document.getElementById('trip-list');
-  const flt = state.trips.filter(x => filterCat==='All' || x.category===filterCat).sort((a,b)=>b.updated-a.updated);
-  if(flt.length===0) { ls.innerHTML = '<div style="color:var(--text-muted); text-align:center; padding: 20px; font-family:var(--font-mono); font-size:0.8rem;">NO RECORDS</div>'; }
-  else {
-    ls.innerHTML = flt.map(t => `
-      <div class="trip-card ${t.id===activeTrip?'active':''}" onclick="selectTrip('${t.id}')">
-        <button class="tc-del" onclick="delTrip('${t.id}',event)">✕</button>
-        <div class="tc-title">${t.title || 'UNNAMED'}</div>
-        <div class="tc-preview">${t.content.substring(0,30) || '...'}</div>
-        <span class="tc-badge">${t.category}</span>
-      </div>
-    `).join('');
+  ls.replaceChildren();
+  const flt = state.trips
+    .filter(x => filterCat==='All' || x.category===filterCat)
+    .filter(x => {
+      if (!searchQuery) return true;
+      return (x.title || '').toLowerCase().includes(searchQuery) ||
+             (x.content || '').toLowerCase().includes(searchQuery);
+    })
+    .sort((a,b)=>(b.updated || 0)-(a.updated || 0));
+  if(flt.length===0) {
+    const empty = document.createElement('div');
+    empty.style.cssText = 'color:var(--text-muted); text-align:center; padding:20px; font-family:var(--font-mono); font-size:0.8rem;';
+    empty.textContent = searchQuery ? 'NO MATCHES' : 'NO RECORDS';
+    ls.appendChild(empty);
+  } else {
+    flt.forEach(t => {
+      const card = document.createElement('div');
+      card.className = 'trip-card' + (t.id===activeTrip ? ' active' : '');
+      card.onclick = () => selectTrip(t.id);
+
+      const del = document.createElement('button');
+      del.className = 'tc-del';
+      del.textContent = '✕';
+      del.onclick = ev => delTrip(t.id, ev);
+
+      const title = document.createElement('div');
+      title.className = 'tc-title';
+      title.textContent = t.title || 'UNNAMED';
+
+      const preview = document.createElement('div');
+      preview.className = 'tc-preview';
+      preview.textContent = (t.content || '').substring(0,30) || '...';
+
+      const badge = document.createElement('span');
+      badge.className = 'tc-badge';
+      badge.textContent = t.category || 'Ideas';
+
+      card.append(del, title, preview, badge);
+      ls.appendChild(card);
+    });
   }
   document.getElementById('stat-trips').textContent = String(state.trips.length).padStart(3,'0');
 }
@@ -804,6 +983,7 @@ let currMode = 'long';
 let remSec = 45 * 60;
 let running = false;
 let intT = null;
+let timerTarget = null;
 
 function setMode(m) {
   currMode = m;
@@ -827,27 +1007,81 @@ function renderTime() {
 function toggleTimer() { running ? stopTimer() : startTimer(); }
 function startTimer() {
   running = true;
+  timerTarget = Date.now() + remSec * 1000;
   document.getElementById('btn-start').textContent = 'SUSPEND';
   document.getElementById('timer-display').classList.add('running');
   renderTime();
-  intT = setInterval(() => {
-    remSec--; renderTime();
-    if(remSec <= 0) {
-      stopTimer();
-      state.cycles++;
-      saveData();
-      document.getElementById('stat-run').textContent = String(state.cycles).padStart(3,'0');
-    }
-  }, 1000);
+  intT = setInterval(tickTimer, 250);
+}
+function tickTimer() {
+  if (!running) return;
+  remSec = Math.max(0, Math.ceil((timerTarget - Date.now()) / 1000));
+  renderTime();
+  if(document.visibilityState === 'visible') {
+    document.title = formatT(remSec) + ' // AERO-SYNC';
+  }
+  if(remSec <= 0) {
+    stopTimer();
+    remSec = 0;
+    renderTime();
+    state.cycles = (Number(state.cycles) || 0) + 1;
+    saveData();
+    document.getElementById('stat-run').textContent = String(state.cycles).padStart(3,'0');
+    document.title = 'CYCLE COMPLETE // AERO-SYNC';
+    playTimerChime();
+    showToast('Focus cycle complete');
+  }
+}
+function playTimerChime() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    const ctx = new AudioCtx();
+    [0, 0.18, 0.36].forEach((delay, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.frequency.value = 660 + i * 110;
+      gain.gain.setValueAtTime(0.0001, ctx.currentTime + delay);
+      gain.gain.exponentialRampToValueAtTime(0.12, ctx.currentTime + delay + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + delay + 0.14);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + delay);
+      osc.stop(ctx.currentTime + delay + 0.15);
+    });
+  } catch (e) {}
 }
 function stopTimer() {
   running = false;
+  timerTarget = null;
   clearInterval(intT);
   document.getElementById('btn-start').textContent = 'INITIATE';
   document.getElementById('timer-display').classList.remove('running');
+  if (!document.title.startsWith('CYCLE COMPLETE')) {
+    document.title = 'AERO-SYNC // Command Center';
+  }
   renderTime();
 }
-function resetTimer() { stopTimer(); remSec = tModes[currMode].m * 60; renderTime(); }
+function resetTimer() { stopTimer(); remSec = tModes[currMode].m * 60; document.title = 'AERO-SYNC // Command Center'; renderTime(); }
+
+document.addEventListener('keydown', (event) => {
+  if (event.ctrlKey || event.metaKey) {
+    if (event.key.toLowerCase() === 'n') {
+      event.preventDefault();
+      createTrip();
+    } else if (event.key.toLowerCase() === 's') {
+      event.preventDefault();
+      saveData();
+      showToast('Records saved');
+    } else if (event.key.toLowerCase() === 'f') {
+      event.preventDefault();
+      document.getElementById('trip-search').focus();
+    }
+  }
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && running) tickTimer();
+});
 
 window.onload = init;
 </script>
